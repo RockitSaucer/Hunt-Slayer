@@ -178,21 +178,33 @@
   }
 
   function lidarTileUrl(x, y, z) {
+    // Detail tiles are 512px at slippy zoom 15. That matches the map's zoom-16 grid.
+    var dx = x;
+    var dy = y;
+    var dz = z;
+    var size = 256;
+    if (z >= 16) {
+      var shift = Math.pow(2, z - 15);
+      dx = Math.floor(x / shift);
+      dy = Math.floor(y / shift);
+      dz = 15;
+      size = 512;
+    }
     if (typeof global.usgs3depHillshadeTileUrl === 'function') {
-      return global.usgs3depHillshadeTileUrl(x, y, z, 256);
+      return global.usgs3depHillshadeTileUrl(dx, dy, dz, size);
     }
     var origin = 20037508.342789244;
-    var n = Math.pow(2, z);
+    var n = Math.pow(2, dz);
     var tileM = (origin * 2) / n;
-    var xmin = x * tileM - origin;
-    var ymax = origin - y * tileM;
+    var xmin = dx * tileM - origin;
+    var ymax = origin - dy * tileM;
     var bbox = xmin + ',' + (ymax - tileM) + ',' + (xmin + tileM) + ',' + ymax;
     return 'https://elevation.nationalmap.gov/arcgis/services/3DEPElevation/ImageServer/WMSServer'
       + '?SERVICE=WMS&VERSION=1.1.1&REQUEST=GetMap'
       + '&LAYERS=' + encodeURIComponent('3DEPElevation:Hillshade Gray')
       + '&STYLES=&SRS=EPSG:3857'
       + '&BBOX=' + bbox
-      + '&WIDTH=256&HEIGHT=256'
+      + '&WIDTH=' + size + '&HEIGHT=' + size
       + '&FORMAT=image/jpeg&TRANSPARENT=FALSE';
   }
 
@@ -669,7 +681,7 @@
     if (!('serviceWorker' in navigator)) return Promise.resolve(null);
 
     // Keep in sync with sw.js SHELL_CACHE so phones re-fetch the worker script
-    var SW_SCRIPT = './sw.js?v=shell200';
+    var SW_SCRIPT = './sw.js?v=shell201';
 
     // Do NOT auto-reload on controllerchange. skipWaiting + clients.claim was
     // hard-reloading the tab ~1s after first launch (flash, scroll snap, login wipe).

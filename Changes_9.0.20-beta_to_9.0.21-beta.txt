@@ -1,0 +1,5 @@
+HUNT SLAYER 9.0.20 → 9.0.21 Beta
+
+- The close-up LiDAR hillshade uses one 512px picture where it used four. The detail is the same zoom-16 shade.
+- While LiDAR sits at zoom 14, 15, or 16, those close-up pictures download in the background for the ground on screen.
+- Shell reg-slayer-shell-v201.

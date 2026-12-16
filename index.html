@@ -12002,7 +12002,7 @@
     <div class="brand-logo-wrap">
       <div class="brand-title" id="brand-title-text">Hunt <span>Slayer</span></div>
       <div class="brand-tagline" id="brand-tagline-text">Know before you go</div>
-      <span class="brand-version" aria-label="Version 9.0.20 Beta">V9.0.20 Beta</span>
+      <span class="brand-version" aria-label="Version 9.0.21 Beta">V9.0.21 Beta</span>
     </div>
     <div class="brand-header-actions">
       <button type="button" class="brand-report-btn" id="brand-report-issue-btn" title="Report a problem with the app">Report an issue</button>
@@ -13715,7 +13715,7 @@
 
   <script>
     // ========== STATE ==========
-    const APP_VERSION = '9.0.20-beta';
+    const APP_VERSION = '9.0.21-beta';
     /** Site brand: 'hunt' (huntslayer.com) or 'reg' (regslayer.com) — drives first-launch defaults only. */
     const SITE_ID = 'hunt';
     try { document.documentElement.classList.add('site-' + SITE_ID); } catch (eSiteCls) {}
@@ -24785,6 +24785,7 @@
             ch.options.maxZoom = mzLid;
             var cn = String(ch.options.className || '');
             if (cn.indexOf('basemap-lidar-tiles') >= 0) {
+              ch.options.tileSize = 512;
               ch.options.maxNativeZoom = 16;
               ch.options.minZoom = 17;
             } else if (cn.indexOf('basemap-lidar-fast') >= 0) {
@@ -24819,6 +24820,9 @@
             }
           } catch (eTh) {}
         }
+        try { scheduleLidarDetailPrefetch(); } catch (ePf) {}
+      } else {
+        try { cancelLidarDetailPrefetch(); } catch (ePc) {}
       }
       // Keep roads overlay on top after a basemap swap (topo / lidar / sat)
       if (roadsOverlayOn) {
@@ -27995,7 +27999,10 @@
       var Usgs3depHill = L.TileLayer.extend({
         getTileUrl: function (coords) {
           var ts = this.getTileSize();
-          return usgs3depHillshadeTileUrl(coords.x, coords.y, coords.z, ts.x);
+          var size = (ts && ts.x) ? ts.x : 512;
+          // A 512px tile covers the parent slippy zoom, so one image replaces four 256px tiles.
+          var z = size >= 512 ? coords.z - 1 : coords.z;
+          return usgs3depHillshadeTileUrl(coords.x, coords.y, z, size);
         },
         // Wait until the map sits still so a quick pan does not fire a USGS burst.
         _update: function (center) {
@@ -28018,6 +28025,88 @@
       return new Usgs3depHill('', opts);
     }
     window.usgs3depHillshadeTileUrl = usgs3depHillshadeTileUrl;
+
+    var _lidarPrefetchGen = 0;
+    var _lidarPrefetchTimer = null;
+    var _lidarPrefetchImgs = [];
+    function cancelLidarDetailPrefetch() {
+      _lidarPrefetchGen++;
+      if (_lidarPrefetchTimer) {
+        clearTimeout(_lidarPrefetchTimer);
+        _lidarPrefetchTimer = null;
+      }
+      for (var i = 0; i < _lidarPrefetchImgs.length; i++) {
+        try {
+          _lidarPrefetchImgs[i].onload = null;
+          _lidarPrefetchImgs[i].onerror = null;
+          _lidarPrefetchImgs[i].src = '';
+        } catch (eImg) {}
+      }
+      _lidarPrefetchImgs = [];
+    }
+    function lidarDetailTilesForView(leafletMap) {
+      var b = leafletMap.getBounds();
+      var crs = leafletMap.options.crs;
+      var nw = crs.latLngToPoint(b.getNorthWest(), 16);
+      var se = crs.latLngToPoint(b.getSouthEast(), 16);
+      var x0 = Math.floor(nw.x / 512);
+      var x1 = Math.floor(se.x / 512);
+      var y0 = Math.floor(nw.y / 512);
+      var y1 = Math.floor(se.y / 512);
+      var cx = ((nw.x + se.x) / 2) / 512;
+      var cy = ((nw.y + se.y) / 2) / 512;
+      var tiles = [];
+      for (var x = x0; x <= x1; x++) {
+        for (var y = y0; y <= y1; y++) {
+          var dx = x + 0.5 - cx;
+          var dy = y + 0.5 - cy;
+          tiles.push({ x: x, y: y, d: dx * dx + dy * dy });
+        }
+      }
+      tiles.sort(function (a, c) { return a.d - c.d; });
+      if (tiles.length > 24) tiles.length = 24;
+      return tiles;
+    }
+    function runLidarDetailPrefetch(gen) {
+      if (!map || activeBasemapKey !== 'lidar') return;
+      var zNow = map.getZoom();
+      if (zNow < 14 || zNow > 16) return;
+      var tiles = lidarDetailTilesForView(map);
+      var next = 0;
+      var active = 0;
+      function pump() {
+        if (gen !== _lidarPrefetchGen) return;
+        while (active < 3 && next < tiles.length) {
+          var t = tiles[next++];
+          var img = new Image();
+          _lidarPrefetchImgs.push(img);
+          active++;
+          img.onload = img.onerror = (function (one) {
+            return function () {
+              active--;
+              one.onload = null;
+              one.onerror = null;
+              try { one.src = ''; } catch (eClr) {}
+              if (gen === _lidarPrefetchGen) pump();
+            };
+          })(img);
+          img.src = usgs3depHillshadeTileUrl(t.x, t.y, 15, 512);
+        }
+      }
+      pump();
+    }
+    function scheduleLidarDetailPrefetch() {
+      if (!map || activeBasemapKey !== 'lidar') return;
+      var zNow = map.getZoom();
+      if (zNow < 14 || zNow > 16) return;
+      if (_lidarPrefetchTimer) clearTimeout(_lidarPrefetchTimer);
+      var gen = ++_lidarPrefetchGen;
+      _lidarPrefetchTimer = setTimeout(function () {
+        _lidarPrefetchTimer = null;
+        if (gen !== _lidarPrefetchGen) return;
+        runLidarDetailPrefetch(gen);
+      }, 600);
+    }
 
     function initMap() {
       if (typeof L === 'undefined' || map) return;
@@ -28084,8 +28173,8 @@
 
       /*
        * Terrain is elevation only. Cached shaded relief paints immediately.
-       * The fine hillshade stays off until zoom 17, then uses zoom-16 tiles
-       * scaled closer, and waits 500 ms after the map stops. JPEG is opaque.
+       * From zoom 14–16 the fine 512px hillshade prefetches for this view.
+       * It draws from zoom 17, after a 500 ms pause, and closer zoom stretches it.
        */
       var LIDAR_MAX_ZOOM = MAP_MAX_ZOOM;
       var LIDAR_HILL_NATIVE = 16;
@@ -28108,10 +28197,11 @@
         maxZoom: LIDAR_MAX_ZOOM,
         maxNativeZoom: LIDAR_HILL_NATIVE,
         minZoom: 17,
+        tileSize: 512,
         opacity: 1,
         updateWhenIdle: true,
         updateWhenZooming: false,
-        keepBuffer: phoneTiles ? 3 : 4,
+        keepBuffer: phoneTiles ? 1 : 2,
         detectRetina: false,
         crossOrigin: false,
         errorTileUrl: '',
@@ -28158,6 +28248,12 @@
       });
       // Party presence / share-location and other modules look at window.map
       try { window.map = map; } catch (eWm) {}
+      map.on('movestart zoomstart', function () {
+        try { cancelLidarDetailPrefetch(); } catch (eL1) {}
+      });
+      map.on('moveend', function () {
+        try { scheduleLidarDetailPrefetch(); } catch (eL2) {}
+      });
       // Basemap + overlay toggles live in #map-layers-menu (bottom center); tools drawer under Tools tab
       wireMapLayersMenu();
       try { if (typeof wireTrackLiveHudDrag === 'function') wireTrackLiveHudDrag(); } catch (eTd) {}
