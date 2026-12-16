@@ -1,0 +1,4 @@
+HUNT SLAYER 9.0.19 → 9.0.20 Beta
+
+- Layers menu basemap label is LiDAR (USGS 3DEP). The on toast uses the same name.
+- Shell reg-slayer-shell-v200.

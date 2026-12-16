@@ -12002,7 +12002,7 @@
     <div class="brand-logo-wrap">
       <div class="brand-title" id="brand-title-text">Hunt <span>Slayer</span></div>
       <div class="brand-tagline" id="brand-tagline-text">Know before you go</div>
-      <span class="brand-version" aria-label="Version 9.0.19 Beta">V9.0.19 Beta</span>
+      <span class="brand-version" aria-label="Version 9.0.20 Beta">V9.0.20 Beta</span>
     </div>
     <div class="brand-header-actions">
       <button type="button" class="brand-report-btn" id="brand-report-issue-btn" title="Report a problem with the app">Report an issue</button>
@@ -12748,7 +12748,7 @@
                           </div>
                           <label class="ml-option">
                             <input type="radio" name="map-basemap" id="basemap-lidar" value="lidar" onchange="setMapBasemap('lidar')">
-                            <span class="ml-opt-text">Terrain (USGS 3DEP)</span>
+                            <span class="ml-opt-text">LiDAR (USGS 3DEP)</span>
                           </label>
           
                           <div class="ml-section">Overlays</div>
@@ -13715,7 +13715,7 @@
 
   <script>
     // ========== STATE ==========
-    const APP_VERSION = '9.0.19-beta';
+    const APP_VERSION = '9.0.20-beta';
     /** Site brand: 'hunt' (huntslayer.com) or 'reg' (regslayer.com) — drives first-launch defaults only. */
     const SITE_ID = 'hunt';
     try { document.documentElement.classList.add('site-' + SITE_ID); } catch (eSiteCls) {}
@@ -24813,7 +24813,7 @@
           try {
             if (typeof showAppCopyToast === 'function') {
               showAppCopyToast(
-                '<span class="act">Terrain on</span><br>' +
+                '<span class="act">LiDAR on</span><br>' +
                 'Elevation only. Zoom in close, then pause, for the detailed lidar.'
               );
             }
