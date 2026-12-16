@@ -12002,7 +12002,7 @@
     <div class="brand-logo-wrap">
       <div class="brand-title" id="brand-title-text">Hunt <span>Slayer</span></div>
       <div class="brand-tagline" id="brand-tagline-text">Know before you go</div>
-      <span class="brand-version" aria-label="Version 9.0.17 Beta">V9.0.17 Beta</span>
+      <span class="brand-version" aria-label="Version 9.0.18 Beta">V9.0.18 Beta</span>
     </div>
     <div class="brand-header-actions">
       <button type="button" class="brand-report-btn" id="brand-report-issue-btn" title="Report a problem with the app">Report an issue</button>
@@ -13715,7 +13715,7 @@
 
   <script>
     // ========== STATE ==========
-    const APP_VERSION = '9.0.17-beta';
+    const APP_VERSION = '9.0.18-beta';
     /** Site brand: 'hunt' (huntslayer.com) or 'reg' (regslayer.com) — drives first-launch defaults only. */
     const SITE_ID = 'hunt';
     try { document.documentElement.classList.add('site-' + SITE_ID); } catch (eSiteCls) {}
@@ -24776,15 +24776,21 @@
         }
       } catch (eMz) {}
       if (key === 'lidar') {
-        // One shaded-relief layer. Scale it past native zoom 14.
+        // Relief underneath. Detailed opaque hillshade from zoom 15.
         try {
           var mzLid = (typeof mz === 'number') ? mz : ((typeof window.__REG_SLAYER_MAP_MAX_ZOOM__ === 'number') ? window.__REG_SLAYER_MAP_MAX_ZOOM__ : 22);
           if (map.setMaxZoom) map.setMaxZoom(mzLid);
           function pinLidarRelief(ch) {
             if (!ch || !ch.options) return;
             ch.options.maxZoom = mzLid;
-            ch.options.maxNativeZoom = 14;
-            ch.options.minZoom = 0;
+            var cn = String(ch.options.className || '');
+            if (cn.indexOf('basemap-lidar-tiles') >= 0) {
+              ch.options.maxNativeZoom = 18;
+              ch.options.minZoom = 15;
+            } else if (cn.indexOf('basemap-lidar-fast') >= 0) {
+              ch.options.maxNativeZoom = 14;
+              ch.options.minZoom = 0;
+            }
             ch.options.opacity = 1;
             try { if (ch.setOpacity) ch.setOpacity(1); } catch (eOp) {}
             try { wireSatTileRetry(ch); } catch (eRw) {}
@@ -24808,7 +24814,7 @@
             if (typeof showAppCopyToast === 'function') {
               showAppCopyToast(
                 '<span class="act">Terrain on</span><br>' +
-                'Elevation shade only. It stays smooth as you zoom in.'
+                'Elevation only. Zoom in for the detailed lidar.'
               );
             }
           } catch (eTh) {}
@@ -28060,12 +28066,13 @@
       var satSummer = satNewest;
 
       /*
-       * Terrain is one opaque elevation hillshade. The old close-up layer
-       * was a stretched lidar shade of tree canopy, which reads as a
-       * black-and-white aerial. This relief stays smooth and is scaled
-       * up past its native zoom instead of switching to that photo.
+       * Terrain is elevation only. Cached shaded relief paints immediately.
+       * From zoom 15, opaque 3DEP hillshade covers it through native zoom 18
+       * (about 1 m). No imagery layer is in this stack. JPEG is opaque, so
+       * a satellite basemap cannot show through.
        */
       var LIDAR_MAX_ZOOM = MAP_MAX_ZOOM;
+      var LIDAR_HILL_NATIVE = 18;
       var USGS_RELIEF = 'https://basemap.nationalmap.gov/arcgis/rest/services/USGSShadedReliefOnly/MapServer/tile/{z}/{y}/{x}';
       window.__REG_SLAYER_MAP_MAX_ZOOM__ = MAP_MAX_ZOOM;
       var lidarFast = L.tileLayer(USGS_RELIEF, {
@@ -28081,8 +28088,23 @@
         className: 'basemap-lidar-fast',
         attribution: 'USGS 3DEP shaded relief'
       });
+      var lidarHill = createUsgs3depHillshadeLayer({
+        maxZoom: LIDAR_MAX_ZOOM,
+        maxNativeZoom: LIDAR_HILL_NATIVE,
+        minZoom: 15,
+        opacity: 1,
+        updateWhenIdle: true,
+        updateWhenZooming: false,
+        keepBuffer: phoneTiles ? 2 : 3,
+        detectRetina: false,
+        crossOrigin: false,
+        errorTileUrl: '',
+        className: 'basemap-lidar-tiles',
+        attribution: 'USGS 3DEP hillshade'
+      });
       try { wireSatTileRetry(lidarFast); } catch (eLr1) {}
-      var lidar = lidarFast;
+      try { wireSatTileRetry(lidarHill); } catch (eLr2) {}
+      var lidar = L.layerGroup([lidarFast, lidarHill]);
 
       mapBasemaps = {
         topo: topo,

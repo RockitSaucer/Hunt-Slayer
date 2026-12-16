@@ -1,0 +1,5 @@
+HUNT SLAYER 9.0.17 → 9.0.18 Beta
+
+- Terrain zoomed out stays the smooth USGS elevation shade.
+- From zoom 15, an opaque USGS 3DEP hillshade covers it through native zoom 18. That is the finer lidar. Satellite stays its own basemap.
+- Shell reg-slayer-shell-v198. Not pushed.
