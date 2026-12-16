@@ -1,0 +1,5 @@
+HUNT SLAYER 9.0.18 → 9.0.19 Beta
+
+- Terrain stays on the cached elevation shade while the map is moving, and through zoom 16.
+- From zoom 17, the finer hillshade loads after the map sits still for half a second. Zooming closer stretches that picture.
+- Shell reg-slayer-shell-v199.

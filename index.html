@@ -12002,7 +12002,7 @@
     <div class="brand-logo-wrap">
       <div class="brand-title" id="brand-title-text">Hunt <span>Slayer</span></div>
       <div class="brand-tagline" id="brand-tagline-text">Know before you go</div>
-      <span class="brand-version" aria-label="Version 9.0.18 Beta">V9.0.18 Beta</span>
+      <span class="brand-version" aria-label="Version 9.0.19 Beta">V9.0.19 Beta</span>
     </div>
     <div class="brand-header-actions">
       <button type="button" class="brand-report-btn" id="brand-report-issue-btn" title="Report a problem with the app">Report an issue</button>
@@ -13715,7 +13715,7 @@
 
   <script>
     // ========== STATE ==========
-    const APP_VERSION = '9.0.18-beta';
+    const APP_VERSION = '9.0.19-beta';
     /** Site brand: 'hunt' (huntslayer.com) or 'reg' (regslayer.com) — drives first-launch defaults only. */
     const SITE_ID = 'hunt';
     try { document.documentElement.classList.add('site-' + SITE_ID); } catch (eSiteCls) {}
@@ -24776,7 +24776,7 @@
         }
       } catch (eMz) {}
       if (key === 'lidar') {
-        // Relief underneath. Detailed opaque hillshade from zoom 15.
+        // Relief underneath. Detailed hillshade waits until zoom 17.
         try {
           var mzLid = (typeof mz === 'number') ? mz : ((typeof window.__REG_SLAYER_MAP_MAX_ZOOM__ === 'number') ? window.__REG_SLAYER_MAP_MAX_ZOOM__ : 22);
           if (map.setMaxZoom) map.setMaxZoom(mzLid);
@@ -24785,8 +24785,8 @@
             ch.options.maxZoom = mzLid;
             var cn = String(ch.options.className || '');
             if (cn.indexOf('basemap-lidar-tiles') >= 0) {
-              ch.options.maxNativeZoom = 18;
-              ch.options.minZoom = 15;
+              ch.options.maxNativeZoom = 16;
+              ch.options.minZoom = 17;
             } else if (cn.indexOf('basemap-lidar-fast') >= 0) {
               ch.options.maxNativeZoom = 14;
               ch.options.minZoom = 0;
@@ -24814,7 +24814,7 @@
             if (typeof showAppCopyToast === 'function') {
               showAppCopyToast(
                 '<span class="act">Terrain on</span><br>' +
-                'Elevation only. Zoom in for the detailed lidar.'
+                'Elevation only. Zoom in close, then pause, for the detailed lidar.'
               );
             }
           } catch (eTh) {}
@@ -27996,6 +27996,23 @@
         getTileUrl: function (coords) {
           var ts = this.getTileSize();
           return usgs3depHillshadeTileUrl(coords.x, coords.y, coords.z, ts.x);
+        },
+        // Wait until the map sits still so a quick pan does not fire a USGS burst.
+        _update: function (center) {
+          var layer = this;
+          if (layer._hillTimer) clearTimeout(layer._hillTimer);
+          layer._hillTimer = setTimeout(function () {
+            layer._hillTimer = null;
+            if (!layer._map || layer._tileZoom == null) return;
+            L.GridLayer.prototype._update.call(layer, layer._map.getCenter());
+          }, 500);
+        },
+        onRemove: function (map) {
+          if (this._hillTimer) {
+            clearTimeout(this._hillTimer);
+            this._hillTimer = null;
+          }
+          L.TileLayer.prototype.onRemove.call(this, map);
         }
       });
       return new Usgs3depHill('', opts);
@@ -28067,12 +28084,11 @@
 
       /*
        * Terrain is elevation only. Cached shaded relief paints immediately.
-       * From zoom 15, opaque 3DEP hillshade covers it through native zoom 18
-       * (about 1 m). No imagery layer is in this stack. JPEG is opaque, so
-       * a satellite basemap cannot show through.
+       * The fine hillshade stays off until zoom 17, then uses zoom-16 tiles
+       * scaled closer, and waits 500 ms after the map stops. JPEG is opaque.
        */
       var LIDAR_MAX_ZOOM = MAP_MAX_ZOOM;
-      var LIDAR_HILL_NATIVE = 18;
+      var LIDAR_HILL_NATIVE = 16;
       var USGS_RELIEF = 'https://basemap.nationalmap.gov/arcgis/rest/services/USGSShadedReliefOnly/MapServer/tile/{z}/{y}/{x}';
       window.__REG_SLAYER_MAP_MAX_ZOOM__ = MAP_MAX_ZOOM;
       var lidarFast = L.tileLayer(USGS_RELIEF, {
@@ -28091,11 +28107,11 @@
       var lidarHill = createUsgs3depHillshadeLayer({
         maxZoom: LIDAR_MAX_ZOOM,
         maxNativeZoom: LIDAR_HILL_NATIVE,
-        minZoom: 15,
+        minZoom: 17,
         opacity: 1,
         updateWhenIdle: true,
         updateWhenZooming: false,
-        keepBuffer: phoneTiles ? 2 : 3,
+        keepBuffer: phoneTiles ? 3 : 4,
         detectRetina: false,
         crossOrigin: false,
         errorTileUrl: '',

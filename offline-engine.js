@@ -232,8 +232,8 @@
       for (var x = x0; x <= x1; x++) {
         for (var y = y0; y <= y1; y++) {
           if (basemapKey === 'lidar') {
-            // Shaded relief for the wide view. Detailed hillshade from zoom 15.
-            if (z <= 15) {
+            // Shaded relief through the pack zooms. Fine hillshade is zoom-16 only.
+            if (z <= 16) {
               var eu = 'https://basemap.nationalmap.gov/arcgis/rest/services/USGSShadedReliefOnly/MapServer/tile/'
                 + z + '/' + y + '/' + x;
               if (!seen[eu]) {
@@ -241,7 +241,7 @@
                 urls.push(eu);
               }
             }
-            if (z >= 15) {
+            if (z === 16) {
               var lu = lidarTileUrl(x, y, z);
               if (!seen[lu]) {
                 seen[lu] = 1;
@@ -669,7 +669,7 @@
     if (!('serviceWorker' in navigator)) return Promise.resolve(null);
 
     // Keep in sync with sw.js SHELL_CACHE so phones re-fetch the worker script
-    var SW_SCRIPT = './sw.js?v=shell198';
+    var SW_SCRIPT = './sw.js?v=shell199';
 
     // Do NOT auto-reload on controllerchange. skipWaiting + clients.claim was
     // hard-reloading the tab ~1s after first launch (flash, scroll snap, login wipe).
