@@ -4449,11 +4449,14 @@
       width: 26px !important;
       height: 26px !important;
     }
-    /* Drag affordance for map popups / weather chrome */
-    .map-dot-popup .leaflet-popup-content-wrapper,
-    .map-weather-overlay,
-    .map-weather-details {
+    /* Map-dot menus drag. Weather cards scroll; the title bar is the drag handle. */
+    .map-dot-popup .leaflet-popup-content-wrapper {
       touch-action: none;
+    }
+    .map-weather-overlay .mwo-head,
+    .map-weather-details .mwo-head {
+      touch-action: none;
+      cursor: grab;
     }
     .map-dot-popup .leaflet-popup-content-wrapper { cursor: grab; }
     .map-dot-popup .leaflet-popup-content-wrapper.is-dragging,
@@ -7269,31 +7272,27 @@
       pointer-events: none;
     }
 
-    /* Terrain: 3DEP 1 m hillshade is the map. Grayscale underlay only fills ocean / missed tiles. */
-    .leaflet-layer.basemap-lidar-under {
-      filter: grayscale(1) contrast(1.05) brightness(0.92);
-    }
-    .leaflet-layer.basemap-lidar-under2 {
+    /* Terrain is opaque hillshade only. Scale it smoothly past native zoom. */
+    .leaflet-layer.basemap-lidar-under,
+    .leaflet-layer.basemap-lidar-under2,
+    .leaflet-layer.basemap-lidar-tiles,
+    .leaflet-layer.basemap-lidar-fast {
       filter: none;
-      pointer-events: none;
-    }
-    .leaflet-layer.basemap-lidar-tiles {
-      /* No multiply blend — it punched black holes when hillshade/under failed */
-      filter: contrast(1.12) brightness(1.06) saturate(0.55);
       opacity: 1;
+    }
+    .leaflet-layer.basemap-lidar-tiles,
+    .leaflet-layer.basemap-lidar-under2 {
       pointer-events: none;
     }
-    /* Smooth scale when overzooming past native hillshade depth */
     .leaflet-layer.basemap-lidar-tiles .leaflet-tile,
     .leaflet-layer.basemap-lidar-blend .leaflet-tile,
     .leaflet-layer.basemap-lidar-under .leaflet-tile,
+    .leaflet-layer.basemap-lidar-fast .leaflet-tile,
     .leaflet-layer.basemap-lidar-boost .leaflet-tile {
       image-rendering: auto;
     }
-    @media (prefers-reduced-motion: reduce) {
-      .leaflet-layer.basemap-lidar-tiles,
-      .leaflet-layer.basemap-lidar-under,
-      .leaflet-layer.basemap-lidar-boost { filter: none; }
+    #leaflet-map.basemap-lidar-on {
+      background: #e8e8e8;
     }
 
 
@@ -9010,7 +9009,9 @@
      * is what makes fast zoom look empty for a beat.
      */
     .leaflet-container .basemap-sat-tiles .leaflet-tile,
-    .leaflet-fade-anim .basemap-sat-tiles .leaflet-tile {
+    .leaflet-fade-anim .basemap-sat-tiles .leaflet-tile,
+    .leaflet-container .basemap-lidar-fast .leaflet-tile,
+    .leaflet-fade-anim .basemap-lidar-fast .leaflet-tile {
       opacity: 1 !important;
       transition: none !important;
       /* Overzoom stays smooth (bilinear) — avoid blocky crisp-edges */
@@ -9825,9 +9826,15 @@
       padding: 14px;
       width: min(360px, calc(100% - 24px));
       max-height: min(80vh, 560px);
+      overflow-x: hidden;
       overflow-y: auto;
+      -webkit-overflow-scrolling: touch;
+      touch-action: pan-y;
+      overscroll-behavior: contain;
+      scrollbar-width: thin;
+      scrollbar-color: #2a3224 #0a0c09;
       box-shadow: 0 12px 40px rgba(0,0,0,0.6);
-      cursor: grab;
+      cursor: default;
       user-select: none;
     }
     .map-weather-details.is-dragged {
@@ -9850,14 +9857,22 @@
       right: 10px;
       z-index: 111;
     }
-    /* Max: keep the card off the search magnifier (bottom-right) and the toolbar */
+    /* Max: keep the compact card off the search magnifier and the toolbar.
+       Details grow taller so the hour list can scroll through the whole day
+       and still stop above the magnifier. */
     html.layout-phone .map-wrapper.fullscreen .map-weather-overlay,
     html.layout-phone .map-wrapper.fullscreen .map-weather-details {
       top: calc(env(safe-area-inset-top, 0px) + 52px);
       right: 10px;
       left: auto;
       bottom: auto;
+    }
+    html.layout-phone .map-wrapper.fullscreen .map-weather-overlay {
       max-height: min(42vh, 280px);
+    }
+    html.layout-phone .map-wrapper.fullscreen .map-weather-details {
+      width: min(340px, calc(100% - 16px));
+      max-height: calc(100% - env(safe-area-inset-top, 0px) - var(--mbb-bar-h, 40px) - 110px);
     }
     /* Wind line in map weather details — reuse hourly orange FROM arrows */
     .mwd-wind-row {
@@ -9900,6 +9915,27 @@
     }
     .mwo-close:hover { color: #e59a18; }
     .mwo-body { font-size: 12px; color: var(--ink); }
+    .map-weather-details .mwo-head {
+      position: sticky;
+      top: 0;
+      z-index: 2;
+      background: var(--panel);
+      margin: -14px -14px 8px;
+      padding: 14px 14px 8px;
+    }
+    html.layout-phone .map-weather-details .mwo-head {
+      margin: -11px -11px 8px;
+      padding: 11px 11px 8px;
+    }
+    .map-weather-details .mwo-body,
+    .map-weather-overlay .mwo-body {
+      touch-action: pan-y;
+      overscroll-behavior: contain;
+    }
+    .map-weather-details .mwd-hourly tr.hourly-night td {
+      background: rgba(0, 0, 0, 0.22);
+      color: #a8b39c;
+    }
     .mwo-more {
       margin-top: 10px;
       width: 100%;
@@ -11966,7 +12002,7 @@
     <div class="brand-logo-wrap">
       <div class="brand-title" id="brand-title-text">Hunt <span>Slayer</span></div>
       <div class="brand-tagline" id="brand-tagline-text">Know before you go</div>
-      <span class="brand-version" aria-label="Version 9.0.14 Beta">V9.0.14 Beta</span>
+      <span class="brand-version" aria-label="Version 9.0.17 Beta">V9.0.17 Beta</span>
     </div>
     <div class="brand-header-actions">
       <button type="button" class="brand-report-btn" id="brand-report-issue-btn" title="Report a problem with the app">Report an issue</button>
@@ -12723,9 +12759,9 @@
                           </button>
                           <div class="ml-fold-body" id="ml-fold-body-public-lands" hidden>
                             <label class="pl-opacity-row" for="pl-opacity-slider">
-                              <span class="pl-opacity-label">Opacity <span id="pl-opacity-val">70%</span></span>
-                              <input type="range" id="pl-opacity-slider" min="15" max="100" value="70" step="5"
-                                oninput="setPublicLandOpacity(this.value)" title="Fill opacity for all public land types">
+                              <span class="pl-opacity-label">Opacity <span id="pl-opacity-val">35%</span></span>
+                              <input type="range" id="pl-opacity-slider" min="0" max="100" value="35" step="1"
+                                oninput="setPublicLandOpacity(this.value)" onchange="setPublicLandOpacity(this.value, true)" title="Fill opacity for huntable areas. Zero shows borders only.">
                             </label>
                             <div class="pl-toggles" id="pl-toggles" role="group" aria-label="Toggle public land types">
                               <button type="button" class="pl-toggle-btn on" id="pl-btn-wma" data-pl="wma" style="background:#ff8f1f;color:#111;" onclick="togglePublicLandType('wma')" title="Wildlife Management Areas" aria-pressed="true">WMA<span class="pl-sub">on</span></button>
@@ -13679,7 +13715,7 @@
 
   <script>
     // ========== STATE ==========
-    const APP_VERSION = '9.0.14-beta';
+    const APP_VERSION = '9.0.17-beta';
     /** Site brand: 'hunt' (huntslayer.com) or 'reg' (regslayer.com) — drives first-launch defaults only. */
     const SITE_ID = 'hunt';
     try { document.documentElement.classList.add('site-' + SITE_ID); } catch (eSiteCls) {}
@@ -14127,41 +14163,62 @@
       return { color: hex, text: publicLandLegendText(hex) };
     }
 
-    /** Global public-lands fill opacity multiplier (0.15–1.0). Affects all types at once. */
-    var PUBLIC_LAND_OPACITY_KEY = 'reg_slayer_pl_opacity_v1';
-    var publicLandOpacityMul = 0.7;
+    /** Public-lands fill opacity (0–1). 0 = borders only, 1 = solid. Default 35%. */
+    var PUBLIC_LAND_OPACITY_KEY = 'reg_slayer_pl_opacity_v2';
+    var publicLandOpacityMul = 0.35;
     try {
       var _plOpRaw = localStorage.getItem(PUBLIC_LAND_OPACITY_KEY);
       if (_plOpRaw != null) {
         var _plOpN = parseFloat(_plOpRaw);
-        if (!isNaN(_plOpN) && _plOpN >= 0.15 && _plOpN <= 1) publicLandOpacityMul = _plOpN;
+        if (!isNaN(_plOpN) && _plOpN >= 0 && _plOpN <= 1) publicLandOpacityMul = _plOpN;
       }
     } catch (ePlOp) {}
 
     function applyPublicLandOpacityMul(baseFill, isOpen) {
-      var base = baseFill != null ? baseFill : 0.42;
-      var openBoost = isOpen ? Math.min(0.14, base * 0.35) : 0;
-      var raw = Math.min(0.82, base + openBoost);
+      // The slider percent is the fill. Open units stay stronger by stroke weight only.
       var mul = publicLandOpacityMul;
-      if (mul == null || isNaN(mul)) mul = 0.7;
-      mul = Math.max(0.15, Math.min(1, mul));
-      // Scale relative to default 0.7 so 70% ≈ current look
-      var scaled = raw * (mul / 0.7);
-      return Math.max(0.10, Math.min(0.92, scaled));
+      if (mul == null || isNaN(mul)) mul = 0.35;
+      if (mul <= 0) return 0;
+      return Math.max(0, Math.min(1, mul));
     }
 
-    function setPublicLandOpacity(pctOrMul) {
+    /** Fade existing huntable polygons in place. Rebuilding them on every tick froze the slider above zero. */
+    function paintHuntableFillOpacity() {
+      var fillOp = applyPublicLandOpacityMul(0.35, false);
+      var bordersOnly = !(fillOp > 0);
+      var style = { fill: !bordersOnly, fillOpacity: bordersOnly ? 0 : fillOp, opacity: 0.95 };
+      function paintGroup(group, onlyFlag) {
+        if (!group || !group.eachLayer) return;
+        group.eachLayer(function (layer) {
+          if (!layer || typeof layer.setStyle !== 'function') return;
+          if (onlyFlag && !layer._followPlOpacity) return;
+          try { layer.setStyle(style); } catch (eSt) {}
+        });
+      }
+      try { paintGroup(adcnrOverlayGroup, false); } catch (e1) {}
+      try { paintGroup(wmaZoneLayerGroup, false); } catch (e2) {}
+      try { paintGroup(customAreaGroup, true); } catch (e3) {}
+    }
+
+    function setPublicLandOpacity(pctOrMul, rebuild) {
       var n = parseFloat(pctOrMul);
       if (isNaN(n)) return;
-      // Accept 15–100 (slider %) or 0.15–1
+      // Accept 0–100 (slider %) or 0–1. Zero is borders only.
       if (n > 1) n = n / 100;
-      n = Math.max(0.15, Math.min(1, n));
+      n = Math.max(0, Math.min(1, n));
       publicLandOpacityMul = n;
       try { localStorage.setItem(PUBLIC_LAND_OPACITY_KEY, String(n)); } catch (eS) {}
       var lab = document.getElementById('pl-opacity-val');
       if (lab) lab.textContent = Math.round(n * 100) + '%';
       var sl = document.getElementById('pl-opacity-slider');
-      if (sl && Math.abs(parseFloat(sl.value) - n * 100) > 0.5) sl.value = String(Math.round(n * 100));
+      if (sl) {
+        sl.min = '0';
+        sl.max = '100';
+        sl.step = '1';
+        if (Math.abs(parseFloat(sl.value) - n * 100) > 0.5) sl.value = String(Math.round(n * 100));
+      }
+      try { paintHuntableFillOpacity(); } catch (eP) {}
+      if (!rebuild) return;
       try {
         if (typeof drawAdcnrLandsOverlay === 'function' && adcnrLandsData) drawAdcnrLandsOverlay();
         if (typeof drawCustomAreasOnMap === 'function') drawCustomAreasOnMap();
@@ -14171,11 +14228,16 @@
 
     function syncPublicLandOpacityUi() {
       var n = publicLandOpacityMul;
-      if (n == null || isNaN(n)) n = 0.7;
+      if (n == null || isNaN(n)) n = 0.35;
       var lab = document.getElementById('pl-opacity-val');
       if (lab) lab.textContent = Math.round(n * 100) + '%';
       var sl = document.getElementById('pl-opacity-slider');
-      if (sl) sl.value = String(Math.round(n * 100));
+      if (sl) {
+        sl.min = '0';
+        sl.max = '100';
+        sl.step = '1';
+        sl.value = String(Math.round(n * 100));
+      }
     }
 
     /**
@@ -18766,6 +18828,7 @@
           opacity: 0.95,
           fillColor: zoneColor,
           fillOpacity: fillOp,
+          fill: fillOp > 0,
           interactive: true,
           bubblingMouseEvents: false,
           className: 'wma-zone-poly wma-zone-' + f.wmaZone
@@ -22353,9 +22416,7 @@
           var fill = base.color;
           var fillOp = (typeof applyPublicLandOpacityMul === 'function')
             ? applyPublicLandOpacityMul(base.fillOpacity || 0.28, isOpen)
-            : (isOpen
-              ? Math.min(0.52, (base.fillOpacity || 0.3) + 0.16)
-              : Math.max(0.18, (base.fillOpacity || 0.28)));
+            : 0.35;
           var wt = isOpen ? (base.weight || 2) + 1.1 : (base.weight || 2);
           var interactive = layer.interactive !== false;
 
@@ -22365,6 +22426,7 @@
             opacity: 0.95,
             fillColor: fill,
             fillOpacity: fillOp,
+            fill: fillOp > 0,
             interactive: interactive,
             bubblingMouseEvents: false
           });
@@ -22659,6 +22721,7 @@
       L.DomEvent.on(btn, 'click', function(ev) {
         L.DomEvent.stop(ev);
         window._forceMapWeatherOverlay = true;
+        window._mapWeatherShowHours = true;
         selectPublicLandWeather(layer, attrs, lat, lng, {
           closePopup: true,
           showOverlay: true,
@@ -24643,9 +24706,8 @@
           if (addLayer.bringToBack) addLayer.bringToBack();
           // LayerGroup: bring each child
           if (addLayer.eachLayer) {
-            // Reverse so the first child (imagery underlay) ends at the very back
-            // and hillshade stays above it. Forward bringToBack inverted the stack
-            // and made Terrain look identical to Aerial.
+            // Reverse so the first child (cached hillshade) ends at the back
+            // and the 1 m LiDAR layer stays above it.
             var bmKids = [];
             addLayer.eachLayer(function(ch) { bmKids.push(ch); });
             for (var bmi = bmKids.length - 1; bmi >= 0; bmi--) {
@@ -24660,6 +24722,10 @@
       }
       try { map.invalidateSize(false); } catch (eInv) {}
       activeBasemapKey = key;
+      try {
+        var mapNode = document.getElementById('leaflet-map');
+        if (mapNode) mapNode.classList.toggle('basemap-lidar-on', key === 'lidar');
+      } catch (eLidCls) {}
       var topoRadio = document.getElementById('basemap-topo');
       var streetRadio = document.getElementById('basemap-street');
       var satRadio = document.getElementById('basemap-satellite');
@@ -24710,25 +24776,21 @@
         }
       } catch (eMz) {}
       if (key === 'lidar') {
-        // Hillshade is the Terrain look (opacity 1). Imagery underlay is fallback only.
+        // One shaded-relief layer. Scale it past native zoom 14.
         try {
           var mzLid = (typeof mz === 'number') ? mz : ((typeof window.__REG_SLAYER_MAP_MAX_ZOOM__ === 'number') ? window.__REG_SLAYER_MAP_MAX_ZOOM__ : 22);
           if (map.setMaxZoom) map.setMaxZoom(mzLid);
-          if (addLayer && addLayer.eachLayer) {
-            addLayer.eachLayer(function (ch) {
-              if (!ch || !ch.options) return;
-              ch.options.maxZoom = mz;
-              var cn = String(ch.options.className || '');
-              if (cn.indexOf('basemap-lidar-tiles') >= 0) {
-                ch.options.maxNativeZoom = 18;
-                ch.options.opacity = 1;
-                try { if (ch.setOpacity) ch.setOpacity(1); } catch (eOp) {}
-              } else if (cn.indexOf('basemap-lidar-under') >= 0) {
-                ch.options.maxNativeZoom = 16;
-              }
-              try { wireSatTileRetry(ch); } catch (eRw) {}
-            });
+          function pinLidarRelief(ch) {
+            if (!ch || !ch.options) return;
+            ch.options.maxZoom = mzLid;
+            ch.options.maxNativeZoom = 14;
+            ch.options.minZoom = 0;
+            ch.options.opacity = 1;
+            try { if (ch.setOpacity) ch.setOpacity(1); } catch (eOp) {}
+            try { wireSatTileRetry(ch); } catch (eRw) {}
           }
+          pinLidarRelief(addLayer);
+          if (addLayer && addLayer.eachLayer) addLayer.eachLayer(pinLidarRelief);
           // Nudge redraw after basemap swap (fixes stuck blank after layer switch)
           setTimeout(function () {
             try {
@@ -24746,7 +24808,7 @@
             if (typeof showAppCopyToast === 'function') {
               showAppCopyToast(
                 '<span class="act">Terrain on</span><br>' +
-                'USGS 3DEP 1 m LiDAR hillshade — sharp into stand-level zoom.'
+                'Elevation shade only. It stays smooth as you zoom in.'
               );
             }
           } catch (eTh) {}
@@ -27901,12 +27963,10 @@
     window.wireMapToolsMenu = wireMapToolsMenu;
 
     /**
-     * USGS 3DEP ImageServer hillshade (~1 m LiDAR DEM, US public domain).
-     * Cached USGSShadedReliefOnly tiles 404 past z13; this renders
-     * Hillshade Gray-Stretch per tile via exportImage (native through z18).
+     * USGS 3DEP hillshade (elevation only, opaque JPEG).
+     * "Hillshade Gray" is a terrain shade (sun 315°, altitude 45°).
+     * It is not the gray-stretch render, which looks like a black-and-white aerial.
      */
-    var USGS_3DEP_EXPORT = 'https://elevation.nationalmap.gov/arcgis/rest/services/3DEPElevation/ImageServer/exportImage';
-    var USGS_3DEP_HILL_RULE = '{"rasterFunction":"Hillshade Gray-Stretch"}';
     function usgs3depHillshadeTileUrl(x, y, z, tileSize) {
       tileSize = tileSize || 256;
       var origin = 20037508.342789244;
@@ -27914,14 +27974,16 @@
       var tileM = (origin * 2) / n;
       var xmin = x * tileM - origin;
       var ymax = origin - y * tileM;
-      var bbox = xmin + ',' + (ymax - tileM) + ',' + (xmin + tileM) + ',' + ymax;
-      return USGS_3DEP_EXPORT
-        + '?bbox=' + bbox
-        + '&bboxSR=3857&imageSR=3857'
-        + '&size=' + tileSize + ',' + tileSize
-        + '&format=jpgpng&interpolation=RSP_BilinearInterpolation'
-        + '&renderingRule=' + encodeURIComponent(USGS_3DEP_HILL_RULE)
-        + '&f=image';
+      var ymin = ymax - tileM;
+      var xmax = xmin + tileM;
+      var bbox = xmin + ',' + ymin + ',' + xmax + ',' + ymax;
+      return 'https://elevation.nationalmap.gov/arcgis/services/3DEPElevation/ImageServer/WMSServer'
+        + '?SERVICE=WMS&VERSION=1.1.1&REQUEST=GetMap'
+        + '&LAYERS=' + encodeURIComponent('3DEPElevation:Hillshade Gray')
+        + '&STYLES=&SRS=EPSG:3857'
+        + '&BBOX=' + bbox
+        + '&WIDTH=' + tileSize + '&HEIGHT=' + tileSize
+        + '&FORMAT=image/jpeg&TRANSPARENT=FALSE';
     }
     function createUsgs3depHillshadeLayer(opts) {
       var Usgs3depHill = L.TileLayer.extend({
@@ -27960,7 +28022,6 @@
       window.__REG_SLAYER_MAP_MAX_ZOOM__ = MAP_MAX_ZOOM;
       // USGS topo default — native ~16; overscale to MAP_MAX_ZOOM
       var USGS_TOPO = 'https://basemap.nationalmap.gov/arcgis/rest/services/USGSTopo/MapServer/tile/{z}/{y}/{x}';
-      var USGS_IMAGERY = 'https://basemap.nationalmap.gov/arcgis/rest/services/USGSImageryOnly/MapServer/tile/{z}/{y}/{x}';
       var USGS_HYDRO = 'https://basemap.nationalmap.gov/arcgis/rest/services/USGSHydroCached/MapServer/tile/{z}/{y}/{x}';
       var topo = L.tileLayer(USGS_TOPO, Object.assign({
         maxZoom: MAP_MAX_ZOOM,
@@ -27983,7 +28044,7 @@
       var street = L.layerGroup([streetBase, streetHydro]);
       /*
        * Satellite: Esri World Imagery (what the ground looks like).
-       * LiDAR underlay below stays USGS imagery. No Wayback snapshots.
+       * No Wayback snapshots.
        */
       var ESRI_WORLD_IMAGERY = 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}';
       var satNewest = L.tileLayer(
@@ -27999,43 +28060,29 @@
       var satSummer = satNewest;
 
       /*
-       * Terrain: USGS 3DEP ImageServer Hillshade Gray-Stretch (~1 m LiDAR).
-       * Imagery underlay is grayscale fallback for ocean / missed tiles only.
-       * Native through z18 (1 m); overscale past that. Public domain.
+       * Terrain is one opaque elevation hillshade. The old close-up layer
+       * was a stretched lidar shade of tree canopy, which reads as a
+       * black-and-white aerial. This relief stays smooth and is scaled
+       * up past its native zoom instead of switching to that photo.
        */
       var LIDAR_MAX_ZOOM = MAP_MAX_ZOOM;
-      var LIDAR_HILL_NATIVE = 18;
-      var LIDAR_IMG_NATIVE = 16;
+      var USGS_RELIEF = 'https://basemap.nationalmap.gov/arcgis/rest/services/USGSShadedReliefOnly/MapServer/tile/{z}/{y}/{x}';
       window.__REG_SLAYER_MAP_MAX_ZOOM__ = MAP_MAX_ZOOM;
-      var lidarCommon = Object.assign({}, tilePerf, {
+      var lidarFast = L.tileLayer(USGS_RELIEF, {
         maxZoom: LIDAR_MAX_ZOOM,
+        maxNativeZoom: 14,
         minZoom: 0,
-        keepBuffer: phoneTiles ? 2 : 4,
-        updateWhenIdle: true,
+        updateWhenIdle: false,
         updateWhenZooming: false,
+        keepBuffer: phoneTiles ? 6 : 10,
+        detectRetina: false,
         crossOrigin: false,
-        errorTileUrl: ''
+        errorTileUrl: '',
+        className: 'basemap-lidar-fast',
+        attribution: 'USGS 3DEP shaded relief'
       });
-      var lidarUnder = L.tileLayer(
-        USGS_IMAGERY,
-        Object.assign({}, lidarCommon, {
-          maxNativeZoom: LIDAR_IMG_NATIVE,
-          opacity: 1,
-          className: 'basemap-lidar-under',
-          attribution: 'USGS 3DEP hillshade'
-        })
-      );
-      var lidarHill = createUsgs3depHillshadeLayer(
-        Object.assign({}, lidarCommon, {
-          maxNativeZoom: LIDAR_HILL_NATIVE,
-          opacity: 1,
-          className: 'basemap-lidar-tiles',
-          attribution: 'USGS 3DEP 1m hillshade'
-        })
-      );
-      try { wireSatTileRetry(lidarUnder); } catch (eLr1) {}
-      try { wireSatTileRetry(lidarHill); } catch (eLr2) {}
-      var lidar = L.layerGroup([lidarUnder, lidarHill]);
+      try { wireSatTileRetry(lidarFast); } catch (eLr1) {}
+      var lidar = lidarFast;
 
       mapBasemaps = {
         topo: topo,
@@ -28399,7 +28446,8 @@
         var lat = clickLat != null ? clickLat : pl.lat;
         var lng = clickLng != null ? clickLng : pl.lng;
         if (act === 'weather') {
-          // Explicit Get weather — always allow compact card + hourly
+          // Explicit Get weather — phone Max opens the scrollable full-day hours
+          window._mapWeatherShowHours = true;
           selectPublicLandWeather(pl.layer, pl.attrs || {}, lat, lng, {
             closePopup: true,
             showOverlay: true,
@@ -28881,7 +28929,8 @@
 
         if (act === 'weather') {
           ensureHuntContext();
-          // Stay on the map — show the compact card, do not jump to the dashboard
+          // Stay on the map. Phone Max opens the scrollable full-day hours.
+          window._mapWeatherShowHours = true;
           selectWeatherAtMapPoint(clickLat, clickLng, detected, lastClickTva, {
             skipScroll: true,
             showOverlay: true,
@@ -32047,15 +32096,21 @@
         var line = area.lineColor || area.color || meta.lineColor || '#e59a18';
         var fillOn = (area.fillEnabled != null ? area.fillEnabled : meta.fillEnabled) && (area.fillColor || meta.fillColor);
         var fillColor = area.fillColor || meta.fillColor || line;
+        var sliderFill = (typeof applyPublicLandOpacityMul === 'function')
+          ? applyPublicLandOpacityMul(CUSTOM_AREA_FILL_OPACITY, false)
+          : CUSTOM_AREA_FILL_OPACITY;
+        var fillOp = (fillOn && sliderFill > 0) ? sliderFill : 0;
         var poly = L.polygon(area.ring, {
           color: line,
           weight: 1.35,
           opacity: 0.95,
+          fill: fillOp > 0,
           fillColor: fillOn ? fillColor : line,
-          fillOpacity: fillOn ? CUSTOM_AREA_FILL_OPACITY : 0.05,
+          fillOpacity: fillOp,
           interactive: true,
           bubblingMouseEvents: false
         });
+        poly._followPlOpacity = !!fillOn;
         var tipData = {
           name: area.name || meta.name,
           ring: area.ring,
@@ -32073,7 +32128,7 @@
               (area.unitName ? '<br><span style="color:#c5d0be;">On: ' + escHtml(area.unitName) + '</span>' : '') +
               '<br>Zone ' + escHtml(area.zone) +
             '</div>' +
-            '<button type="button" class="mdm-btn weather" onclick="event.preventDefault();event.stopPropagation();window.selectLocationById(\'' + safeId + '\',{closePopup:true,showOverlay:true,skipScroll:true});return false;">Get weather</button>' +
+            '<button type="button" class="mdm-btn weather" onclick="event.preventDefault();event.stopPropagation();window.selectLocationById(\'' + safeId + '\',{closePopup:true,showOverlay:true,skipScroll:true,openHours:true});return false;">Get weather</button>' +
             '<button type="button" class="mdm-btn regs" onclick="event.preventDefault();event.stopPropagation();window.openCustomAreaRegs(\'' + safeId + '\');return false;">Rules &amp; regs</button>' +
             '<button type="button" class="mdm-btn" style="background:#1a4a5c;" onclick="event.preventDefault();event.stopPropagation();window.saveOfflineMapForCustomArea(\'' + safeId + '\');return false;">Save map offline (2 mi)</button>' +
             '<button type="button" class="mdm-btn share" onclick="event.preventDefault();event.stopPropagation();window.shareCustomArea(\'' + safeId + '\');return false;">Share location</button>' +
@@ -34487,6 +34542,7 @@ function togglePinIconPicker() {
         if (act === 'weather') {
           ensureHuntContext();
           window._forceMapWeatherOverlay = true;
+          window._mapWeatherShowHours = true;
           if (typeof selectLocationById === 'function' && (loc.isHunt || loc.savedWeather || loc.isPin)) {
             selectLocationById(pinId, { closePopup: true, showOverlay: true, skipScroll: true });
           } else {
@@ -35526,7 +35582,7 @@ function togglePinIconPicker() {
           '<div class="map-dot-menu" onclick="event.stopPropagation();">' +
             '<div class="mdm-title">' + escHtml(loc.name) + '</div>' +
             '<div class="mdm-sub">Zone ' + escHtml(loc.zone) + ' - ' + escHtml(match.rule.weapon) + '</div>' +
-            '<button type="button" class="mdm-btn weather" onclick="event.preventDefault();event.stopPropagation();window.selectLocationById(\'' + safeId + '\',{closePopup:true,showOverlay:true,skipScroll:true});return false;">Get weather</button>' +
+            '<button type="button" class="mdm-btn weather" onclick="event.preventDefault();event.stopPropagation();window.selectLocationById(\'' + safeId + '\',{closePopup:true,showOverlay:true,skipScroll:true,openHours:true});return false;">Get weather</button>' +
           '</div>';
         m.bindPopup(popupHtml, { className: 'saved-item-popup map-dot-popup', closeButton: true, autoPan: false, maxWidth: 280, closeOnClick: false });
         m.on('popupopen', function() {
@@ -35582,6 +35638,7 @@ function togglePinIconPicker() {
     function selectSavedStand(locId, index) {
       if (map) map.closePopup();
       window._forceMapWeatherOverlay = true;
+      window._mapWeatherShowHours = true;
       selectSubsection(locId, index);
     }
     window.selectSavedStand = selectSavedStand;
@@ -39190,6 +39247,7 @@ function togglePinIconPicker() {
       isHistorical = getDaysFromToday(selectedDate) < 0;
 
       // Prefer showing map weather card so selection is obvious on the map
+      if (opts.openHours) window._mapWeatherShowHours = true;
       if (opts.showOverlay) {
         window._forceMapWeatherOverlay = true;
       }
@@ -39465,6 +39523,7 @@ function togglePinIconPicker() {
         if (!mapOnly) displayDashboard(location, rule, sim, subsection, null, dateToUse, lat, lng);
         if (!mapOnly) renderSubsections(location, rule);
       }
+      window._mapWeatherShowHours = false;
       if (skipScroll) scheduleMapInViewRestore();
     }
 
@@ -40267,6 +40326,7 @@ function togglePinIconPicker() {
         if (ov && !forceBox) ov.style.display = 'none';
       }
       window._forceMapWeatherOverlay = false;
+      window._mapWeatherShowHours = false;
       // Map-dot weather can reflow layout; keep map fixed on phone
       if (_mapInViewLock) {
         restoreMapInView();
@@ -41679,9 +41739,18 @@ function togglePinIconPicker() {
         if (!t || !t.closest) return false;
         return !!t.closest('button, a, input, select, textarea, label, .mwo-close, .mwo-more, .mdm-btn');
       }
+      function bodyScrolls(el) {
+        if (el.scrollHeight > el.clientHeight + 4) return true;
+        var sc = el.querySelector('.mwo-body');
+        return !!(sc && sc.scrollHeight > sc.clientHeight + 4);
+      }
       function onDown(ev) {
         if (isInteractiveTarget(ev.target)) return;
         if (ev.button != null && ev.button !== 0) return;
+        // A long hour list scrolls. Drag that card from the title bar only.
+        var head = box.querySelector('.mwo-head');
+        var onHead = !!(head && ev.target && ev.target.closest && ev.target.closest('.mwo-head'));
+        if (!onHead && head && bodyScrolls(box)) return;
         dragging = true;
         box.classList.add('is-dragging');
         var parent = box.offsetParent || box.parentElement || document.body;
@@ -41715,6 +41784,12 @@ function togglePinIconPicker() {
       box.addEventListener('pointermove', onMove);
       box.addEventListener('pointerup', onUp);
       box.addEventListener('pointercancel', onUp);
+      var scroller = box.querySelector('.mwo-body');
+      if (scroller && !scroller._scrollGuard) {
+        scroller._scrollGuard = true;
+        scroller.addEventListener('touchmove', function (ev) { ev.stopPropagation(); }, { passive: true });
+        scroller.addEventListener('wheel', function (ev) { ev.stopPropagation(); }, { passive: true });
+      }
     }
 
     function wireMapWeatherDetailsDrag() {
@@ -41757,6 +41832,19 @@ function togglePinIconPicker() {
         if (compact) compact.style.display = 'none';
       } catch (eC) {}
       wireMapWeatherDetailsDrag();
+      // Land on the first daylight hour. Night hours are above and below.
+      requestAnimationFrame(function () {
+        try {
+          var dayRow = body.querySelector('tr.hourly-day');
+          var scroller = (box.scrollHeight > box.clientHeight + 4) ? box : body;
+          if (!dayRow) { scroller.scrollTop = 0; return; }
+          var head = box.querySelector('.mwo-head');
+          var headH = head ? head.offsetHeight : 28;
+          var scRect = scroller.getBoundingClientRect();
+          var rowRect = dayRow.getBoundingClientRect();
+          scroller.scrollTop += (rowRect.top - scRect.top) - headH - 4;
+        } catch (eScr) {}
+      });
     }
     window.expandMapWeatherDetails = expandMapWeatherDetails;
 
@@ -41915,9 +42003,56 @@ function togglePinIconPicker() {
         ' · Sunset ' + (sun.sunset || '--') + '</div>';
 
       var hourlyRows = '';
+      var dayStartH = 5;
+      var dayEndH = 18;
+      try {
+        function hourFromSunStr(str) {
+          if (!str || typeof str !== 'string') return null;
+          var parts = str.trim().split(/\s+/);
+          var hm = parts[0].split(':').map(Number);
+          if (hm.length < 2 || isNaN(hm[0])) return null;
+          var h0 = hm[0];
+          var ap = (parts[1] || '').toUpperCase();
+          if (ap.indexOf('P') === 0 && h0 !== 12) h0 += 12;
+          if (ap.indexOf('A') === 0 && h0 === 12) h0 = 0;
+          return h0;
+        }
+        var sh = hourFromSunStr(sun && sun.sunrise);
+        var eh = hourFromSunStr(sun && sun.sunset);
+        if (sh != null) dayStartH = Math.max(0, sh - 1);
+        if (eh != null) dayEndH = Math.min(23, eh + 1);
+      } catch (eSunH) {}
       if (weather.hourly && weather.hourly.time) {
-        for (var h = 5; h <= 18; h++) {
-          if (!weather.hourly.time[h]) continue;
+        var hourIdxs = [];
+        var targetDs = '';
+        try {
+          var dRef = (typeof selectedDate !== 'undefined' && selectedDate instanceof Date && !isNaN(selectedDate.getTime()))
+            ? selectedDate : null;
+          if (dRef) {
+            targetDs = dRef.getFullYear() + '-' +
+              String(dRef.getMonth() + 1).padStart(2, '0') + '-' +
+              String(dRef.getDate()).padStart(2, '0');
+          }
+        } catch (eDs) {}
+        var nHours = weather.hourly.time.length;
+        if (targetDs) {
+          for (var hi = 0; hi < nHours; hi++) {
+            var tsH = weather.hourly.time[hi];
+            if (!tsH) continue;
+            var dsPart = (typeof tsH === 'string') ? tsH.slice(0, 10) : '';
+            if (dsPart === targetDs) hourIdxs.push(hi);
+          }
+        }
+        if (!hourIdxs.length) {
+          for (var h0i = 0; h0i < Math.min(24, nHours); h0i++) hourIdxs.push(h0i);
+        } else if (hourIdxs.length > 24) {
+          hourIdxs = hourIdxs.slice(0, 24);
+        }
+        for (var rH = 0; rH < hourIdxs.length; rH++) {
+          var h = hourIdxs[rH];
+          if (weather.hourly.time[h] == null) continue;
+          var hourNum = hourFromWeatherStamp(weather.hourly.time[h]);
+          var isDay = hourNum >= dayStartH && hourNum <= dayEndH;
           var rainPct = (weather.hourly.precipitation_probability && weather.hourly.precipitation_probability[h] != null)
             ? Math.round(weather.hourly.precipitation_probability[h])
             : ((weather.hourly.precipitation_probability_mean && weather.hourly.precipitation_probability_mean[h] != null)
@@ -41925,9 +42060,9 @@ function togglePinIconPicker() {
               : '—');
           var hWind = (typeof hourlyWindCellHtml === 'function')
             ? hourlyWindCellHtml(weather.hourly.wind_speed_10m[h], weather.hourly.wind_direction_10m && weather.hourly.wind_direction_10m[h])
-            : (Math.round(weather.hourly.wind_speed_10m[h] || 0) + '');
-          hourlyRows += '<tr>' +
-            '<td style="border-right:1px solid rgba(255,255,255,0.12);padding:2px 3px;text-align:center;">' + formatClockHour(hourFromWeatherStamp(weather.hourly.time[h]), false) + '</td>' +
+            : (Math.round((weather.hourly.wind_speed_10m && weather.hourly.wind_speed_10m[h]) || 0) + '');
+          hourlyRows += '<tr class="' + (isDay ? 'hourly-day' : 'hourly-night') + '">' +
+            '<td style="border-right:1px solid rgba(255,255,255,0.12);padding:2px 3px;text-align:center;">' + formatClockHour(hourNum, false) + '</td>' +
             '<td style="border-right:1px solid rgba(255,255,255,0.12);padding:2px 3px;text-align:center;">' + formatTemp(weather.hourly.temperature_2m[h]) + '</td>' +
             '<td style="border-right:1px solid rgba(255,255,255,0.12);padding:2px 3px;text-align:center;">' + (rainPct === '—' ? '—' : rainPct + '%') + '</td>' +
             '<td class="hourly-wind-td" style="padding:2px 3px;text-align:center;">' + hWind + '</td></tr>';
@@ -41944,8 +42079,8 @@ function togglePinIconPicker() {
         (moon.illumination != null ? ' (' + moon.illumination + '% lit)' : '') + '</div>' +
         '<div style="margin-bottom:8px;"><strong>High / Low</strong><br>' +
         formatTemp(dayTemps.high) + ' / ' + formatTemp(dayTemps.low) + '</div>' +
-        '<div><strong>Hourly</strong>' +
-        '<table style="width:100%;table-layout:fixed;font-size:10px;margin-top:4px;border-collapse:collapse;">' +
+        '<div><strong>Hourly</strong> <span style="color:var(--muted);font-weight:600;font-size:10px;">scroll for the whole day</span>' +
+        '<table class="mwd-hourly" style="width:100%;table-layout:fixed;font-size:10px;margin-top:4px;border-collapse:collapse;">' +
         '<thead><tr>' +
         '<th style="' + thStyle + '">Hour</th>' +
         '<th style="' + thStyle + '">Temp</th>' +
@@ -41960,10 +42095,20 @@ function togglePinIconPicker() {
       lastMapWeatherPayload = { title: name, compactHtml: compact, detailsHtml: details };
       body.innerHTML = compact;
       if (more) more.style.display = 'block';
-      overlay.style.display = 'block';
-      if (typeof placeMapWeatherChrome === 'function') placeMapWeatherChrome(overlay);
       wireMapWeatherDetailsDrag();
-      closeMapWeatherDetails();
+      var openHours = false;
+      try {
+        openHours = !!(window._mapWeatherShowHours
+          && typeof isPhoneLayout === 'function' && isPhoneLayout()
+          && typeof isMapFullscreen === 'function' && isMapFullscreen());
+      } catch (eHours) {}
+      if (openHours) {
+        expandMapWeatherDetails();
+      } else {
+        overlay.style.display = 'block';
+        if (typeof placeMapWeatherChrome === 'function') placeMapWeatherChrome(overlay);
+        closeMapWeatherDetails();
+      }
     }
 
     // ========== INIT (calendar first; map/Leaflet/USGS deferred until Step 3) ==========

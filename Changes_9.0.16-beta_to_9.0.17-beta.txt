@@ -1,0 +1,6 @@
+HUNT SLAYER 9.0.16 → 9.0.17 Beta
+
+- Public lands opacity slides to 0%. At 0% the fill is gone and only the boundary stays. The color updates while you drag.
+- Terrain is USGS shaded relief only. The close-up lidar shade that looked like a black-and-white aerial is off. The relief stays smooth as you zoom in.
+- This commit also carries the unpushed 9.0.15 phone Max weather scroll (#156).
+- Shell reg-slayer-shell-v197.

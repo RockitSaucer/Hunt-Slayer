@@ -1,0 +1,7 @@
+HUNT SLAYER 9.0.14 → 9.0.15 Beta
+
+- On a phone with the map maximized, Get weather opens the hourly
+  card for the whole selected day. Scroll that card to see every hour.
+  The title bar still drags the card. The close button stays put.
+  (Hunt-Slayer #156, reported on Reg. Same fix on both sites.)
+- Shell `reg-slayer-shell-v195`. Ships with 9.0.17.

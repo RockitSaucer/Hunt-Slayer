@@ -1,0 +1,6 @@
+HUNT SLAYER 9.0.15 → 9.0.16 Beta
+
+- Terrain no longer flashes a gray aerial photo while LiDAR renders.
+  A cached hillshade shows immediately. From zoom 16, USGS 3DEP 1 m
+  hillshade draws on top after you stop panning (Hunt-Slayer #157).
+- Shell `reg-slayer-shell-v196`. Ships with 9.0.17. The 9.0.17 terrain layer replaces the zoom-16 hillshade described above.
