@@ -1,0 +1,7 @@
+HUNT SLAYER 9.0.21 → 9.0.22 Beta
+
+- On a phone, the sharper LiDAR picture starts at zoom 13. On a computer it starts at zoom 15. One USGS hillshade of the screen loads after a short pause. The coarse relief stays up until that picture arrives.
+- From zoom 17 the close-up 512px tiles still take over. Those tiles save only when you pause at zoom 16, for the ground on screen plus one tile around it.
+- Zooming in no longer cancels a save already started. Panning away does.
+- Shell reg-slayer-shell-v202.
+- Phone Max Get weather already scrolls the whole day (#156). This push does not change that card.

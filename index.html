@@ -7294,6 +7294,9 @@
     #leaflet-map.basemap-lidar-on {
       background: #e8e8e8;
     }
+    .basemap-lidar-overview {
+      pointer-events: none;
+    }
 
 
     /* ========== V6.3: track HUD dock, compass mode, pin sheet ========== */
@@ -12002,7 +12005,7 @@
     <div class="brand-logo-wrap">
       <div class="brand-title" id="brand-title-text">Hunt <span>Slayer</span></div>
       <div class="brand-tagline" id="brand-tagline-text">Know before you go</div>
-      <span class="brand-version" aria-label="Version 9.0.21 Beta">V9.0.21 Beta</span>
+      <span class="brand-version" aria-label="Version 9.0.22 Beta">V9.0.22 Beta</span>
     </div>
     <div class="brand-header-actions">
       <button type="button" class="brand-report-btn" id="brand-report-issue-btn" title="Report a problem with the app">Report an issue</button>
@@ -13715,7 +13718,7 @@
 
   <script>
     // ========== STATE ==========
-    const APP_VERSION = '9.0.21-beta';
+    const APP_VERSION = '9.0.22-beta';
     /** Site brand: 'hunt' (huntslayer.com) or 'reg' (regslayer.com) — drives first-launch defaults only. */
     const SITE_ID = 'hunt';
     try { document.documentElement.classList.add('site-' + SITE_ID); } catch (eSiteCls) {}
@@ -24677,9 +24680,30 @@
     window.setSatelliteMode = setSatelliteMode;
     window.ensureWaybackSeasonalLayers = ensureWaybackSeasonalLayers;
 
+    /* Relief stays in the tile pane (200). The screen hillshade sits just above it,
+       and the close-up tiles sit above that. Roads and topo lines stay higher. */
+    function ensureLidarPanes(leafletMap) {
+      if (!leafletMap || !leafletMap.createPane) return;
+      if (!leafletMap.getPane('rsLidarOverviewPane')) {
+        leafletMap.createPane('rsLidarOverviewPane');
+        var overviewPane = leafletMap.getPane('rsLidarOverviewPane');
+        overviewPane.style.zIndex = '210';
+        overviewPane.style.pointerEvents = 'none';
+      }
+      if (!leafletMap.getPane('rsLidarHillPane')) {
+        leafletMap.createPane('rsLidarHillPane');
+        var hillPane = leafletMap.getPane('rsLidarHillPane');
+        hillPane.style.zIndex = '220';
+        hillPane.style.pointerEvents = 'none';
+      }
+    }
+
     function setMapBasemap(key) {
       if (!map || !mapBasemaps) return;
       if (!BASEMAP_KEYS[key]) key = 'topo';
+      if (key === 'lidar') {
+        try { ensureLidarPanes(map); } catch (eLidarPane) {}
+      }
       var prevKey = activeBasemapKey;
       var wantSatKey = (key === 'satellite') ? satelliteLayerKey(activeSatelliteMode) : null;
 
@@ -24776,7 +24800,7 @@
         }
       } catch (eMz) {}
       if (key === 'lidar') {
-        // Relief underneath. Detailed hillshade waits until zoom 17.
+        // Relief underneath. One screen hillshade from zoom 13 on a phone, zoom 15 on a computer. Tiled hillshade from zoom 17.
         try {
           var mzLid = (typeof mz === 'number') ? mz : ((typeof window.__REG_SLAYER_MAP_MAX_ZOOM__ === 'number') ? window.__REG_SLAYER_MAP_MAX_ZOOM__ : 22);
           if (map.setMaxZoom) map.setMaxZoom(mzLid);
@@ -24788,6 +24812,7 @@
               ch.options.tileSize = 512;
               ch.options.maxNativeZoom = 16;
               ch.options.minZoom = 17;
+              ch.options.pane = 'rsLidarHillPane';
             } else if (cn.indexOf('basemap-lidar-fast') >= 0) {
               ch.options.maxNativeZoom = 14;
               ch.options.minZoom = 0;
@@ -24815,13 +24840,15 @@
             if (typeof showAppCopyToast === 'function') {
               showAppCopyToast(
                 '<span class="act">LiDAR on</span><br>' +
-                'Elevation only. Zoom in close, then pause, for the detailed lidar.'
+                'Elevation only. Sharper ground shows sooner. Zoom closer for the finest detail.'
               );
             }
           } catch (eTh) {}
         }
+        try { scheduleLidarOverview(); } catch (eOv) {}
         try { scheduleLidarDetailPrefetch(); } catch (ePf) {}
       } else {
+        try { hideLidarOverview(); } catch (eHo) {}
         try { cancelLidarDetailPrefetch(); } catch (ePc) {}
       }
       // Keep roads overlay on top after a basemap swap (topo / lidar / sat)
@@ -28049,28 +28076,32 @@
       var crs = leafletMap.options.crs;
       var nw = crs.latLngToPoint(b.getNorthWest(), 16);
       var se = crs.latLngToPoint(b.getSouthEast(), 16);
-      var x0 = Math.floor(nw.x / 512);
-      var x1 = Math.floor(se.x / 512);
-      var y0 = Math.floor(nw.y / 512);
-      var y1 = Math.floor(se.y / 512);
+      // One tile past the screen so a short pan is already saved.
+      var x0 = Math.floor(nw.x / 512) - 1;
+      var x1 = Math.floor(se.x / 512) + 1;
+      var y0 = Math.floor(nw.y / 512) - 1;
+      var y1 = Math.floor(se.y / 512) + 1;
       var cx = ((nw.x + se.x) / 2) / 512;
       var cy = ((nw.y + se.y) / 2) / 512;
       var tiles = [];
+      var nTiles = 32768;
       for (var x = x0; x <= x1; x++) {
+        if (x < 0 || x >= nTiles) continue;
         for (var y = y0; y <= y1; y++) {
+          if (y < 0 || y >= nTiles) continue;
           var dx = x + 0.5 - cx;
           var dy = y + 0.5 - cy;
           tiles.push({ x: x, y: y, d: dx * dx + dy * dy });
         }
       }
       tiles.sort(function (a, c) { return a.d - c.d; });
-      if (tiles.length > 24) tiles.length = 24;
+      if (tiles.length > 36) tiles.length = 36;
       return tiles;
     }
     function runLidarDetailPrefetch(gen) {
       if (!map || activeBasemapKey !== 'lidar') return;
       var zNow = map.getZoom();
-      if (zNow < 14 || zNow > 16) return;
+      if (zNow !== 16) return;
       var tiles = lidarDetailTilesForView(map);
       var next = 0;
       var active = 0;
@@ -28098,14 +28129,128 @@
     function scheduleLidarDetailPrefetch() {
       if (!map || activeBasemapKey !== 'lidar') return;
       var zNow = map.getZoom();
-      if (zNow < 14 || zNow > 16) return;
+      if (zNow !== 16) return;
       if (_lidarPrefetchTimer) clearTimeout(_lidarPrefetchTimer);
       var gen = ++_lidarPrefetchGen;
       _lidarPrefetchTimer = setTimeout(function () {
         _lidarPrefetchTimer = null;
         if (gen !== _lidarPrefetchGen) return;
         runLidarDetailPrefetch(gen);
-      }, 600);
+      }, 1100);
+    }
+
+    var _lidarOverview = null;
+    var _lidarOverviewToken = 0;
+    var _lidarOverviewTimer = null;
+    var _lidarOverviewUrl = '';
+
+    function lidarOverviewMinZoom() {
+      try {
+        if (typeof isPhoneLayout === 'function' && isPhoneLayout()) return 13;
+      } catch (ePhoneLidar) {}
+      return 15;
+    }
+
+    function cancelLidarOverviewRequest() {
+      _lidarOverviewToken++;
+      if (_lidarOverviewTimer) {
+        clearTimeout(_lidarOverviewTimer);
+        _lidarOverviewTimer = null;
+      }
+    }
+    function hideLidarOverview() {
+      cancelLidarOverviewRequest();
+      _lidarOverviewUrl = '';
+      if (_lidarOverview && map) {
+        try {
+          if (map.hasLayer(_lidarOverview)) map.removeLayer(_lidarOverview);
+        } catch (eHide) {}
+      }
+    }
+    function lidarOverviewSpec(leafletMap) {
+      var crs = L.CRS.EPSG3857;
+      var view = leafletMap.getBounds().pad(0.1);
+      var sw = crs.project(view.getSouthWest());
+      var ne = crs.project(view.getNorthEast());
+      var span = Math.max(1, ne.x - sw.x, ne.y - sw.y);
+      var step = span / 6;
+      var mag = Math.pow(10, Math.floor(Math.log10(step)));
+      var snappedStep = Math.max(mag, Math.round(step / mag) * mag);
+      var xmin = Math.round(Math.floor(sw.x / snappedStep) * snappedStep);
+      var ymin = Math.round(Math.floor(sw.y / snappedStep) * snappedStep);
+      var xmax = Math.round(Math.ceil(ne.x / snappedStep) * snappedStep);
+      var ymax = Math.round(Math.ceil(ne.y / snappedStep) * snappedStep);
+      if (xmax <= xmin) xmax = xmin + snappedStep;
+      if (ymax <= ymin) ymax = ymin + snappedStep;
+      var mw = xmax - xmin;
+      var mh = ymax - ymin;
+      var longEdge = 1536;
+      var width = longEdge;
+      var height = longEdge;
+      if (mw >= mh) height = Math.max(64, Math.round(longEdge * mh / mw));
+      else width = Math.max(64, Math.round(longEdge * mw / mh));
+      var southWest = crs.unproject(L.point(xmin, ymin));
+      var northEast = crs.unproject(L.point(xmax, ymax));
+      var bbox = xmin + ',' + ymin + ',' + xmax + ',' + ymax;
+      var url = 'https://elevation.nationalmap.gov/arcgis/services/3DEPElevation/ImageServer/WMSServer'
+        + '?SERVICE=WMS&VERSION=1.1.1&REQUEST=GetMap'
+        + '&LAYERS=' + encodeURIComponent('3DEPElevation:Hillshade Gray')
+        + '&STYLES=&SRS=EPSG:3857'
+        + '&BBOX=' + bbox
+        + '&WIDTH=' + width + '&HEIGHT=' + height
+        + '&FORMAT=image/jpeg&TRANSPARENT=FALSE';
+      return { bounds: L.latLngBounds(southWest, northEast), url: url };
+    }
+    function runLidarOverview(token) {
+      if (!map || token !== _lidarOverviewToken) return;
+      if (activeBasemapKey !== 'lidar') return;
+      var zNow = map.getZoom();
+      var minZ = lidarOverviewMinZoom();
+      if (zNow < minZ || zNow > 16) return;
+      var spec = lidarOverviewSpec(map);
+      if (!spec) return;
+      if (spec.url === _lidarOverviewUrl && _lidarOverview && map.hasLayer(_lidarOverview)) return;
+      ensureLidarPanes(map);
+      var next = L.imageOverlay(spec.url, spec.bounds, {
+        pane: 'rsLidarOverviewPane',
+        opacity: 0,
+        interactive: false,
+        className: 'basemap-lidar-overview'
+      });
+      next.once('load', function () {
+        if (!map || token !== _lidarOverviewToken || activeBasemapKey !== 'lidar' || map.getZoom() < lidarOverviewMinZoom()) {
+          try { if (map && map.hasLayer(next)) map.removeLayer(next); } catch (eDrop) {}
+          return;
+        }
+        try { next.setOpacity(1); } catch (eOp) {}
+        var prev = _lidarOverview;
+        _lidarOverview = next;
+        _lidarOverviewUrl = spec.url;
+        if (prev && prev !== next && map.hasLayer(prev)) {
+          try { map.removeLayer(prev); } catch (ePrev) {}
+        }
+      });
+      next.once('error', function () {
+        try { if (map && map.hasLayer(next)) map.removeLayer(next); } catch (eErr) {}
+      });
+      next.addTo(map);
+    }
+    function scheduleLidarOverview() {
+      if (!map || activeBasemapKey !== 'lidar') return;
+      var zNow = map.getZoom();
+      if (zNow < lidarOverviewMinZoom()) {
+        hideLidarOverview();
+        return;
+      }
+      // Closer than 16, keep the last screen picture under the tiles.
+      if (zNow > 16) return;
+      if (_lidarOverviewTimer) clearTimeout(_lidarOverviewTimer);
+      var token = ++_lidarOverviewToken;
+      _lidarOverviewTimer = setTimeout(function () {
+        _lidarOverviewTimer = null;
+        if (token !== _lidarOverviewToken) return;
+        try { runLidarOverview(token); } catch (eRun) {}
+      }, 450);
     }
 
     function initMap() {
@@ -28173,8 +28318,9 @@
 
       /*
        * Terrain is elevation only. Cached shaded relief paints immediately.
-       * From zoom 14–16 the fine 512px hillshade prefetches for this view.
-       * It draws from zoom 17, after a 500 ms pause, and closer zoom stretches it.
+       * One screen-sized hillshade loads after a short pause: zoom 13 on a phone, zoom 15 on a computer, through zoom 16.
+       * The close-up 512px tiles save only while paused at zoom 16, for this view plus one tile around it.
+       * Those tiles draw from zoom 17, after a 500 ms pause, and closer zoom stretches them.
        */
       var LIDAR_MAX_ZOOM = MAP_MAX_ZOOM;
       var LIDAR_HILL_NATIVE = 16;
@@ -28197,6 +28343,7 @@
         maxZoom: LIDAR_MAX_ZOOM,
         maxNativeZoom: LIDAR_HILL_NATIVE,
         minZoom: 17,
+        pane: 'rsLidarHillPane',
         tileSize: 512,
         opacity: 1,
         updateWhenIdle: true,
@@ -28248,10 +28395,19 @@
       });
       // Party presence / share-location and other modules look at window.map
       try { window.map = map; } catch (eWm) {}
-      map.on('movestart zoomstart', function () {
+      var lidarGestureZoom = false;
+      map.on('zoomstart', function () {
+        lidarGestureZoom = true;
+      });
+      map.on('movestart', function () {
+        // Zooming in should keep the downloads already started for this ground.
+        if (lidarGestureZoom) return;
+        try { cancelLidarOverviewRequest(); } catch (eLo) {}
         try { cancelLidarDetailPrefetch(); } catch (eL1) {}
       });
       map.on('moveend', function () {
+        lidarGestureZoom = false;
+        try { scheduleLidarOverview(); } catch (eL3) {}
         try { scheduleLidarDetailPrefetch(); } catch (eL2) {}
       });
       // Basemap + overlay toggles live in #map-layers-menu (bottom center); tools drawer under Tools tab
@@ -28272,6 +28428,7 @@
         if (typeof applyActiveStateMapBounds === 'function') {
           try { applyActiveStateMapBounds(); } catch (eABr) {}
         }
+        try { scheduleLidarOverview(); } catch (eLrs) {}
       });
 
       // Zone tint under public lands; ADCNR polygons under markers so pins stay clickable
